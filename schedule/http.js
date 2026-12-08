@@ -7,6 +7,7 @@ import {readBuild} from '../release/bundle.js';
 import {makeProgram} from './program.js';
 import {ScheduleError} from './board.js';
 import {openBoard} from './archive.js';
+import {createClock} from './clock.js';
 import {calendar} from './calendar.js';
 import {connect} from './live.js';
 import {renderPage} from '../site/shell.js';
@@ -58,9 +59,10 @@ async function readObject(request) {
   }
 }
 
-export async function startVenue(directory,options={}) {
+export async function startVenue(directory, options = {}) {
   const manifest = await readBuild(directory);
-  const board = await openBoard(makeProgram(options.extra),{historySize:options.historySize,filename:options.archive});
+  const board = await openBoard(makeProgram(options.extra), {historySize: options.historySize, filename: options.archive});
+  const clock = createClock({start: options.clockStart, tick: options.clockTick});
   const dataDelay = options.dataDelay ?? 0;
   if (!Number.isInteger(dataDelay) || dataDelay < 0 || dataDelay > 2000) throw new Error('赛程延时无效');
   const routes = new Map();
@@ -70,6 +72,7 @@ export async function startVenue(directory,options={}) {
       type:name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8'});
   }
   const connections = new Set();
+  const liveStreams = new Set();
   const requests = [];
   const live = {connections:0,snapshots:0,replayed:0,changes:0};
   const server = http.createServer(async (request,response) => {
@@ -87,13 +90,16 @@ export async function startVenue(directory,options={}) {
       const name = entry.path = uri.pathname;
       if (request.method === 'GET') {
         if (name === '/' || name === '/desk') {
-          send(response,200,renderPage(manifest.entry,manifest.id,name === '/desk'),{
-            'Content-Type':'text/html; charset=utf-8','X-Festival-Release':manifest.id});
+          send(response, 200, renderPage(manifest.entry, manifest.id, name === '/desk'), {
+            'Content-Type': 'text/html; charset=utf-8', 'X-Festival-Release': manifest.id});
+        } else if (name === '/board') {
+          send(response, 200, renderPage(manifest.features.board, manifest.id, false, true), {
+            'Content-Type': 'text/html; charset=utf-8', 'X-Festival-Release': manifest.id});
         } else if (name === '/api/program') {
           if (dataDelay) await delay(dataDelay);
-          json(response,200,board.snapshot());
+          json(response, 200, {...board.snapshot(), now: clock.now});
         } else if (name === '/api/live') {
-          connect(request,response,board,uri.searchParams.get('after'),live);
+          connect(request, response, board, uri.searchParams.get('after'), live, clock, liveStreams);
         } else if (name === '/favicon.ico') {
           response.writeHead(204);
           response.end();
@@ -106,7 +112,14 @@ export async function startVenue(directory,options={}) {
           send(response,200,asset[compressed],headers);
         }
       } else if (name === '/api/change' && request.method === 'POST') {
-        json(response,200,await board.apply(await readObject(request)));
+        json(response, 200, await board.apply(await readObject(request)));
+      } else if (name === '/api/clock' && request.method === 'POST') {
+        const input = await readObject(request);
+        if (Number.isInteger(input.minutes)) json(response, 200, {now: clock.advance(input.minutes)});
+        else if (Number.isInteger(input.now)) {
+          clock.set(input.now);
+          json(response, 200, {now: clock.now});
+        } else throw new ScheduleError(400, '需要推进分钟数或场馆时间');
       } else if (name === '/api/calendar' && request.method === 'POST') {
         const input = await readObject(request);
         send(response,200,calendar(board.snapshot(),input),{
@@ -127,10 +140,16 @@ export async function startVenue(directory,options={}) {
     server.listen(options.port ?? 0,'127.0.0.1',resolve);
   });
   return {
-    url:'http://127.0.0.1:' + server.address().port,board,manifest,live,requests,
+    url: 'http://127.0.0.1:' + server.address().port, board, clock, manifest, live, requests,
+    // 测试钩子：模拟现场网络中断，服务端主动切断实时连接，客户端按 SSE 重试机制重连。
+    dropLive() {
+      for (const stream of liveStreams) stream.destroy();
+      return liveStreams.size;
+    },
     async stop() {
       const complete = new Promise(resolve => server.close(resolve));
       for (const connection of connections) connection.destroy();
+      clock.stop();
       await complete;
     },
   };

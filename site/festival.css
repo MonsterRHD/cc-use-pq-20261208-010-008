@@ -21,4 +21,25 @@ article h2{font-size:1.15rem;margin:.4em 0}
 #tool{background:#fff;padding:1rem}
 #itinerary li{margin:.4rem 0}
 #itinerary [data-issue]{padding:.35rem;background:#f3e2e4}
+/* 循环播报大屏：固定 Chromium 全屏，信息分级与普通手机页面明确区分 */
+body[data-screen=board]{background:#1d1320;color:#f8f1f4;min-height:100vh}
+#board{width:min(96%,1600px);margin:0 auto;padding:2vh 0;display:grid;gap:1.2rem}
+#board-card{background:#2c2030;border:2px solid #6c3250;border-radius:.8rem;padding:3vh 4vw;min-height:46vh;display:grid;align-content:center;gap:.6rem}
+#board-card[data-mode=urgent]{border-color:#e0607e;background:#3a1f28;animation:board-pulse 1.2s ease-in-out 2}
+@keyframes board-pulse{50%{border-color:#ff9db4;box-shadow:0 0 28px rgba(224,96,126,.55)}}
+#board-card .board-title{font-size:clamp(2.2rem,5.2vw,4.6rem);margin:.1em 0}
+#board-card .kind,#board-card .urgent-tag{font-size:clamp(1.1rem,2vw,1.7rem);letter-spacing:.2em;color:#e7b6c6;margin:0}
+#board-card .slot-time,#board-card .board-reason{font-size:clamp(1.3rem,2.6vw,2.2rem);margin:.1em 0}
+#board-card .urgent-action{font-size:clamp(1.4rem,2.8vw,2.4rem);font-weight:700;color:#ffc2d1;margin:.4em 0 0}
+#board-card .board-empty{font-size:clamp(1.4rem,3vw,2.4rem);color:#cdbcc4}
+#board-upnext{background:#261b2a;border-radius:.7rem;padding:1.4rem 3vw}
+#board-upnext h2{font-size:clamp(1rem,1.8vw,1.5rem);color:#c79cad;margin:0 0 .4rem;letter-spacing:.15em}
+#board-upnext p{font-size:clamp(1.2rem,2.4vw,2rem);margin:0}
+#board-settings{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;background:#261b2a;padding:.9rem 1.2rem;border-radius:.6rem;font-size:1.05rem}
+#board-settings select{font-size:1.1rem;padding:.45rem .6rem;background:#f6f1eb}
+.board-clock-note{color:#b79aa6}
+#board-notice{min-height:1.6em;font-size:1.15rem;margin:0}
+#board-notice[data-kind=resync]{color:#ffd98a}
+#live-status{font-size:1.05rem;color:#c79cad}
+body[data-screen=board][data-live=retrying] #live-status{color:#ff9db4}
 @media(max-width:520px){header{align-items:start;flex-direction:column}main{width:95%}form label{flex:1 0 40%}}
